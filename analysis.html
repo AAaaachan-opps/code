@@ -1,0 +1,1708 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>风光耦合电解水制氢 - 平准化制氢成本(LCOH)测算模型</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js">
+    </script>
+    <style>
+        :root {
+            --bg: #f0f2f5;
+            --card-bg: #ffffff;
+            --primary: #1a365d;
+            --accent: #3182ce;
+            --accent-light: #ebf4fb;
+            --border: #e2e8f0;
+            --text: #2d3748;
+            --text-light: #718096;
+            --shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+            --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.10);
+            --radius: 12px;
+            --radius-sm: 8px;
+            --transition: 0.2s ease;
+            --danger: #e53e3e;
+            --success: #38a169;
+            --warning: #d69e2e;
+            --cost-wind: #4fc3f7;
+            --cost-solar: #ffb74d;
+            --cost-electrolyzer: #ef5350;
+            --cost-storage: #ab47bc;
+            --cost-om: #66bb6a;
+            --cost-land: #8d6e63;
+            --cost-water: #42a5f5;
+            --cost-labor: #ff7043;
+            --cost-finance: #78909c;
+            --cost-other: #bdbdbd;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+            min-height: 100vh;
+        }
+
+        .app-header {
+            background: linear-gradient(135deg, #1a365d 0%, #1e4d7b 40%, #1a3c5e 100%);
+            color: #fff;
+            padding: 16px 32px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            box-shadow: 0 4px 20px rgba(26, 54, 93, 0.25);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .app-header h1 {
+            font-size: 1.35rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .app-header h1 .icon {
+            font-size: 1.6rem;
+        }
+        .header-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            padding: 9px 18px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 600;
+            transition: all var(--transition);
+            letter-spacing: 0.3px;
+            white-space: nowrap;
+        }
+        .btn-primary {
+            background: #fff;
+            color: var(--primary);
+        }
+        .btn-primary:hover {
+            background: #e8f0f8;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        }
+        .btn-outline {
+            background: transparent;
+            color: #fff;
+            border: 1.5px solid rgba(255, 255, 255, 0.5);
+        }
+        .btn-outline:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: #fff;
+        }
+        .btn-accent {
+            background: var(--accent);
+            color: #fff;
+        }
+        .btn-accent:hover {
+            background: #2b6cb0;
+            transform: translateY(-1px);
+        }
+        .btn-sm {
+            padding: 5px 12px;
+            font-size: 0.78rem;
+            border-radius: 4px;
+        }
+
+        .main-container {
+            display: flex;
+            gap: 20px;
+            padding: 20px 24px;
+            max-width: 1600px;
+            margin: 0 auto;
+            min-height: calc(100vh - 130px);
+        }
+
+        /* 指标卡片行 */
+        .kpi-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            padding: 0 24px;
+            max-width: 1600px;
+            margin: -8px auto 0;
+        }
+        .kpi-card {
+            background: var(--card-bg);
+            border-radius: var(--radius-sm);
+            padding: 16px 20px;
+            box-shadow: var(--shadow);
+            border-left: 4px solid var(--accent);
+            transition: all var(--transition);
+        }
+        .kpi-card.highlight {
+            border-left-color: #38a169;
+            background: #f0fff4;
+        }
+        .kpi-card .kpi-label {
+            font-size: 0.78rem;
+            color: var(--text-light);
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            margin-bottom: 4px;
+        }
+        .kpi-card .kpi-value {
+            font-size: 1.6rem;
+            font-weight: 700;
+            color: var(--primary);
+        }
+        .kpi-card .kpi-unit {
+            font-size: 0.8rem;
+            color: var(--text-light);
+            font-weight: 400;
+        }
+        .kpi-card .kpi-sub {
+            font-size: 0.72rem;
+            color: var(--text-light);
+            margin-top: 2px;
+        }
+
+        /* 左侧面板 */
+        .sidebar {
+            width: 420px;
+            min-width: 420px;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            max-height: calc(100vh - 160px);
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: #cbd5e0 #f7fafc;
+        }
+        .sidebar::-webkit-scrollbar {
+            width: 5px;
+        }
+        .sidebar::-webkit-scrollbar-thumb {
+            background: #cbd5e0;
+            border-radius: 10px;
+        }
+        .sidebar::-webkit-scrollbar-track {
+            background: #f7fafc;
+        }
+
+        .panel {
+            background: var(--card-bg);
+            border-radius: var(--radius);
+            padding: 18px 20px;
+            box-shadow: var(--shadow);
+            transition: all var(--transition);
+        }
+        .panel-header {
+            font-weight: 700;
+            font-size: 0.95rem;
+            color: var(--primary);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            user-select: none;
+        }
+        .panel-header .arrow {
+            transition: transform var(--transition);
+            font-size: 0.7rem;
+        }
+        .panel.collapsed .panel-content {
+            display: none;
+        }
+        .panel.collapsed .arrow {
+            transform: rotate(-90deg);
+        }
+        .panel-content {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .form-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .form-row label {
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: var(--text);
+            min-width: 80px;
+            flex-shrink: 0;
+        }
+        .form-row input,
+        .form-row select {
+            flex: 1;
+            min-width: 100px;
+            padding: 7px 10px;
+            border: 1.5px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.82rem;
+            font-family: inherit;
+            transition: all var(--transition);
+            background: #fafbfc;
+        }
+        .form-row input:focus,
+        .form-row select:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(49, 130, 206, 0.1);
+            background: #fff;
+        }
+        .form-row input[type="range"] {
+            padding: 0;
+            border: none;
+            background: transparent;
+            box-shadow: none;
+            cursor: pointer;
+        }
+        .form-row .unit {
+            font-size: 0.72rem;
+            color: var(--text-light);
+            min-width: 35px;
+            flex-shrink: 0;
+        }
+        .form-row .range-val {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--accent);
+            min-width: 38px;
+            text-align: center;
+            flex-shrink: 0;
+        }
+        .divider {
+            border-top: 1px solid var(--border);
+            margin: 8px 0;
+        }
+        .section-title {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: var(--accent);
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            margin-top: 2px;
+        }
+        .tag-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .tag {
+            padding: 4px 10px;
+            border-radius: 14px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            cursor: pointer;
+            border: 1.5px solid var(--border);
+            background: #fafbfc;
+            transition: all var(--transition);
+            white-space: nowrap;
+        }
+        .tag:hover {
+            border-color: var(--accent);
+            background: var(--accent-light);
+        }
+        .tag.active {
+            background: var(--accent);
+            color: #fff;
+            border-color: var(--accent);
+        }
+
+        /* 右侧主区域 */
+        .main-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            min-width: 0;
+        }
+        .chart-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        .chart-card {
+            background: var(--card-bg);
+            border-radius: var(--radius);
+            padding: 16px;
+            box-shadow: var(--shadow);
+            transition: all var(--transition);
+        }
+        .chart-card.full-width {
+            grid-column: 1 / -1;
+        }
+        .chart-card h3 {
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: var(--primary);
+            margin-bottom: 10px;
+            text-align: center;
+            letter-spacing: 0.3px;
+        }
+        .chart-wrap {
+            position: relative;
+            width: 100%;
+            height: 320px;
+        }
+        .chart-wrap.tall {
+            height: 380px;
+        }
+        .chart-wrap.short {
+            height: 280px;
+        }
+        canvas {
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        .tooltip-custom {
+            position: fixed;
+            background: #1a202c;
+            color: #fff;
+            padding: 8px 14px;
+            border-radius: 6px;
+            font-size: 0.78rem;
+            pointer-events: none;
+            z-index: 999;
+            opacity: 0;
+            transition: opacity 0.15s;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+        }
+
+        @media (max-width: 1100px) {
+            .main-container {
+                flex-direction: column;
+            }
+            .sidebar {
+                width: 100%;
+                min-width: 100%;
+                max-height: none;
+                flex-shrink: 1;
+            }
+            .chart-grid {
+                grid-template-columns: 1fr;
+            }
+            .kpi-row {
+                grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            }
+        }
+        @media (max-width: 600px) {
+            .app-header {
+                padding: 10px 14px;
+            }
+            .app-header h1 {
+                font-size: 1rem;
+            }
+            .main-container {
+                padding: 10px;
+                gap: 10px;
+            }
+            .sidebar {
+                gap: 8px;
+            }
+            .panel {
+                padding: 12px 14px;
+            }
+            .kpi-row {
+                padding: 0 10px;
+                gap: 8px;
+            }
+            .chart-wrap {
+                height: 240px;
+            }
+            .chart-wrap.tall {
+                height: 280px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 顶部栏 -->
+    <header class="app-header">
+        <h1><span class="icon">⚡</span>风光耦合电解水制氢 · LCOH测算模型</h1>
+        <div class="header-actions">
+            <button class="btn btn-primary" onclick="resetAllDefaults()" title="恢复全部默认参数">🔄 恢复默认</button>
+            <button class="btn btn-outline" onclick="exportReport()">📋 导出报告摘要</button>
+            <button class="btn btn-accent" onclick="runSensitivityFull()">🔍 运行敏感性分析</button>
+        </div>
+    </header>
+
+    <!-- KPI指标卡 -->
+    <div class="kpi-row" id="kpiRow">
+        <div class="kpi-card highlight">
+            <div class="kpi-label">💰 平准化制氢成本 (LCOH)</div>
+            <div class="kpi-value" id="kpiLCOH">--</div>
+            <div class="kpi-unit">元/kg H₂</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">📦 年制氢量</div>
+            <div class="kpi-value" id="kpiH2Annual">--</div>
+            <div class="kpi-unit">吨/年</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">🏗️ 总投资 (CAPEX)</div>
+            <div class="kpi-value" id="kpiCAPEX">--</div>
+            <div class="kpi-unit">亿元</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">⚡ 风光综合LCOE</div>
+            <div class="kpi-value" id="kpiLCOE">--</div>
+            <div class="kpi-unit">元/kWh</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">🔋 电解槽年利用小时</div>
+            <div class="kpi-value" id="kpiUtilHrs">--</div>
+            <div class="kpi-unit">小时/年</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">🌡️ 年化总成本</div>
+            <div class="kpi-value" id="kpiAnnualCost">--</div>
+            <div class="kpi-unit">亿元/年</div>
+        </div>
+    </div>
+
+    <!-- 主体 -->
+    <div class="main-container">
+        <!-- 左侧面板 -->
+        <aside class="sidebar" id="sidebar">
+            <!-- 地区选择 -->
+            <div class="panel" id="panelRegion">
+                <div class="panel-header" onclick="togglePanel('panelRegion')">
+                    📍 地区风光资源 <span class="arrow">▼</span>
+                </div>
+                <div class="panel-content">
+                    <div class="form-row">
+                        <label>预设地区</label>
+                        <select id="regionSelect" onchange="onRegionChange()">
+                            <option value="neimenggu">内蒙古（乌兰察布/锡林郭勒）</option>
+                            <option value="xinjiang">新疆（哈密/准东）</option>
+                            <option value="qinghai">青海（海南州/海西）</option>
+                            <option value="gansu">甘肃（酒泉）</option>
+                            <option value="ningxia">宁夏（宁东）</option>
+                            <option value="hebei">河北（张家口坝上）</option>
+                            <option value="jilin">吉林（白城）</option>
+                            <option value="offshore">沿海海上风电（江苏/广东）</option>
+                            <option value="custom">🔧 自定义地区</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label>风电利用小时</label>
+                        <input type="number" id="windHours" value="2600" step="50" min="800" max="4500">
+                        <span class="unit">h/年</span>
+                    </div>
+                    <div class="form-row">
+                        <label>光伏利用小时</label>
+                        <input type="number" id="solarHours" value="1650" step="50" min="600" max="2500">
+                        <span class="unit">h/年</span>
+                    </div>
+                    <div class="form-row">
+                        <label>风光同时率</label>
+                        <input type="range" id="simultaneityFactor" value="0.72" min="0.5" max="0.95" step="0.01"
+                        oninput="updateRangeVal('simultaneityFactor','simulVal')">
+                        <span class="range-val" id="simulVal">0.72</span>
+                    </div>
+                    <div class="form-row">
+                        <label>弃电率</label>
+                        <input type="range" id="curtailmentRate" value="0.08" min="0" max="0.35" step="0.01"
+                        oninput="updateRangeVal('curtailmentRate','curtailVal')">
+                        <span class="range-val" id="curtailVal">8%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 装机规模 -->
+            <div class="panel" id="panelScale">
+                <div class="panel-header" onclick="togglePanel('panelScale')">
+                    📐 装机规模配置 <span class="arrow">▼</span>
+                </div>
+                <div class="panel-content">
+                    <div class="tag-row">
+                        <span class="tag active" onclick="setScalePreset('small',this)">小型示范</span>
+                        <span class="tag" onclick="setScalePreset('medium',this)">中型项目</span>
+                        <span class="tag" onclick="setScalePreset('large',this)">大型项目</span>
+                        <span class="tag" onclick="setScalePreset('ultra',this)">超大型</span>
+                        <span class="tag" onclick="setScalePreset('custom',this)">自定义</span>
+                    </div>
+                    <div class="form-row">
+                        <label>风电装机</label>
+                        <input type="number" id="windCapacity" value="200" step="5" min="1" max="5000">
+                        <span class="unit">MW</span>
+                    </div>
+                    <div class="form-row">
+                        <label>光伏装机</label>
+                        <input type="number" id="solarCapacity" value="100" step="5" min="1" max="5000">
+                        <span class="unit">MW</span>
+                    </div>
+                    <div class="form-row">
+                        <label>电解槽装机</label>
+                        <input type="number" id="electrolyzerCapacity" value="150" step="5" min="1" max="5000">
+                        <span class="unit">MW</span>
+                    </div>
+                    <div class="form-row">
+                        <label>风光容量比</label>
+                        <span style="font-weight:600;color:var(--accent);" id="windSolarRatio">2.00 : 1</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 成本参数 -->
+            <div class="panel" id="panelCost">
+                <div class="panel-header" onclick="togglePanel('panelCost')">
+                    💲 成本参数 <span class="arrow">▼</span>
+                </div>
+                <div class="panel-content">
+                    <div class="section-title">设备投资成本</div>
+                    <div class="form-row">
+                        <label>风电单位投资</label>
+                        <input type="number" id="windUnitCost" value="4200" step="50" min="1500" max="15000">
+                        <span class="unit">元/kW</span>
+                    </div>
+                    <div class="form-row">
+                        <label>光伏单位投资</label>
+                        <input type="number" id="solarUnitCost" value="3000" step="50" min="1000" max="10000">
+                        <span class="unit">元/kW</span>
+                    </div>
+                    <div class="form-row">
+                        <label>电解槽单位投资</label>
+                        <input type="number" id="elyUnitCost" value="2200" step="50" min="800" max="8000">
+                        <span class="unit">元/kW</span>
+                    </div>
+                    <div class="form-row">
+                        <label>电解槽能耗</label>
+                        <input type="number" id="elyEnergyConsumption" value="53" step="0.5" min="40" max="65">
+                        <span class="unit">kWh/kg H₂</span>
+                    </div>
+                    <div class="form-row">
+                        <label>储氢单位投资</label>
+                        <input type="number" id="storageUnitCost" value="700" step="20" min="200" max="3000">
+                        <span class="unit">元/kg存储</span>
+                    </div>
+                    <div class="form-row">
+                        <label>储氢天数</label>
+                        <input type="number" id="storageDays" value="1.5" step="0.5" min="0.5" max="7">
+                        <span class="unit">天</span>
+                    </div>
+                    <div class="form-row">
+                        <label>土建电气比例</label>
+                        <input type="range" id="civilRatio" value="0.10" min="0.03" max="0.25" step="0.01"
+                        oninput="updateRangeVal('civilRatio','civilVal')">
+                        <span class="range-val" id="civilVal">10%</span>
+                    </div>
+                    <div class="divider"></div>
+                    <div class="section-title">运维与运营成本</div>
+                    <div class="form-row">
+                        <label>风电运维费率</label>
+                        <input type="number" id="windOmRate" value="1.8" step="0.1" min="0.5" max="5">
+                        <span class="unit">%/年</span>
+                    </div>
+                    <div class="form-row">
+                        <label>光伏运维费率</label>
+                        <input type="number" id="solarOmRate" value="1.2" step="0.1" min="0.3" max="4">
+                        <span class="unit">%/年</span>
+                    </div>
+                    <div class="form-row">
+                        <label>电解槽运维费率</label>
+                        <input type="number" id="elyOmRate" value="3.5" step="0.1" min="1" max="8">
+                        <span class="unit">%/年</span>
+                    </div>
+                    <div class="form-row">
+                        <label>土地面积</label>
+                        <input type="number" id="landArea" value="3500" step="100" min="50" max="50000">
+                        <span class="unit">亩</span>
+                    </div>
+                    <div class="form-row">
+                        <label>土地年租金</label>
+                        <input type="number" id="landRent" value="400" step="20" min="50" max="5000">
+                        <span class="unit">元/亩/年</span>
+                    </div>
+                    <div class="form-row">
+                        <label>水价</label>
+                        <input type="number" id="waterPrice" value="4.5" step="0.1" min="1" max="30">
+                        <span class="unit">元/吨</span>
+                    </div>
+                    <div class="form-row">
+                        <label>水耗</label>
+                        <input type="number" id="waterConsumption" value="10" step="0.5" min="8" max="15">
+                        <span class="unit">kg水/kg H₂</span>
+                    </div>
+                    <div class="form-row">
+                        <label>人工定员</label>
+                        <input type="number" id="staffCount" value="60" step="5" min="5" max="500">
+                        <span class="unit">人</span>
+                    </div>
+                    <div class="form-row">
+                        <label>人均年工资</label>
+                        <input type="number" id="staffSalary" value="15" step="1" min="5" max="50">
+                        <span class="unit">万元/年</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 融资与政策 -->
+            <div class="panel" id="panelFinance">
+                <div class="panel-header" onclick="togglePanel('panelFinance')">
+                    🏦 融资与政策参数 <span class="arrow">▼</span>
+                </div>
+                <div class="panel-content">
+                    <div class="form-row">
+                        <label>融资利率</label>
+                        <input type="number" id="interestRate" value="5.5" step="0.1" min="1" max="15">
+                        <span class="unit">%</span>
+                    </div>
+                    <div class="form-row">
+                        <label>项目寿命期</label>
+                        <input type="number" id="projectLife" value="22" step="1" min="10" max="35">
+                        <span class="unit">年</span>
+                    </div>
+                    <div class="form-row">
+                        <label>电解槽寿命</label>
+                        <input type="number" id="elyLife" value="15" step="1" min="5" max="30">
+                        <span class="unit">年</span>
+                    </div>
+                    <div class="form-row">
+                        <label>贷款比例</label>
+                        <input type="range" id="debtRatio" value="0.70" min="0" max="1" step="0.05"
+                        oninput="updateRangeVal('debtRatio','debtVal')">
+                        <span class="range-val" id="debtVal">70%</span>
+                    </div>
+                    <div class="divider"></div>
+                    <div class="section-title">政策与碳收益</div>
+                    <div class="form-row">
+                        <label>碳收益</label>
+                        <input type="number" id="carbonBenefit" value="1.0" step="0.1" min="0" max="10">
+                        <span class="unit">元/kg H₂</span>
+                    </div>
+                    <div class="form-row">
+                        <label>绿氢补贴</label>
+                        <input type="number" id="subsidy" value="0.5" step="0.1" min="0" max="8">
+                        <span class="unit">元/kg H₂</span>
+                    </div>
+                    <div class="form-row">
+                        <label>综合税率</label>
+                        <input type="number" id="taxRate" value="6" step="0.5" min="0" max="25">
+                        <span class="unit">%</span>
+                    </div>
+                    <div class="form-row">
+                        <label>规模效应系数</label>
+                        <input type="range" id="scaleFactor" value="1.0" min="0.7" max="1.3" step="0.01"
+                        oninput="updateRangeVal('scaleFactor','scaleVal')">
+                        <span class="range-val" id="scaleVal">1.00</span>
+                        <span class="unit" style="font-size:0.65rem;">(基准1.0)</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- 右侧图表区 -->
+        <div class="main-area" id="mainArea">
+            <div class="chart-grid">
+                <!-- 成本构成饼图 -->
+                <div class="chart-card">
+                    <h3>📊 LCOH成本构成占比</h3>
+                    <div class="chart-wrap" id="chartPieWrap"><canvas id="chartPie"></canvas></div>
+                </div>
+                <!-- 地区对比 -->
+                <div class="chart-card">
+                    <h3>🌍 不同地区LCOH对比（堆叠构成）</h3>
+                    <div class="chart-wrap" id="chartRegionWrap"><canvas id="chartRegion"></canvas></div>
+                </div>
+                <!-- 敏感性分析龙卷风图 -->
+                <div class="chart-card">
+                    <h3>🌪️ 敏感性分析 — 关键参数±20%对LCOH影响</h3>
+                    <div class="chart-wrap tall" id="chartSensWrap"><canvas id="chartSensitivity"></canvas></div>
+                </div>
+                <!-- 规模对比 -->
+                <div class="chart-card">
+                    <h3>📈 不同规模项目LCOH对比</h3>
+                    <div class="chart-wrap" id="chartScaleWrap"><canvas id="chartScale"></canvas></div>
+                </div>
+                <!-- 关键参数影响曲线 -->
+                <div class="chart-card full-width">
+                    <h3>📉 制氢电价与电解槽能耗对LCOH的影响曲线</h3>
+                    <div class="chart-wrap short" id="chartCurveWrap"><canvas id="chartCurve"></canvas></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 地区预设数据 ====================
+        const regionPresets = {
+            'neimenggu': {
+                name: '内蒙古（乌兰察布/锡林郭勒）',
+                windHours: 2600,
+                solarHours: 1650,
+                windUnitCost: 4000,
+                solarUnitCost: 2900,
+                landRent: 300,
+                simultaneityFactor: 0.70,
+                curtailmentRate: 0.07
+            },
+            'xinjiang': {
+                name: '新疆（哈密/准东）',
+                windHours: 2450,
+                solarHours: 1720,
+                windUnitCost: 4200,
+                solarUnitCost: 3100,
+                landRent: 200,
+                simultaneityFactor: 0.68,
+                curtailmentRate: 0.10
+            },
+            'qinghai': {
+                name: '青海（海南州/海西）',
+                windHours: 2000,
+                solarHours: 1850,
+                windUnitCost: 4500,
+                solarUnitCost: 2750,
+                landRent: 180,
+                simultaneityFactor: 0.75,
+                curtailmentRate: 0.05
+            },
+            'gansu': {
+                name: '甘肃（酒泉）',
+                windHours: 2250,
+                solarHours: 1620,
+                windUnitCost: 4300,
+                solarUnitCost: 2950,
+                landRent: 220,
+                simultaneityFactor: 0.72,
+                curtailmentRate: 0.08
+            },
+            'ningxia': {
+                name: '宁夏（宁东）',
+                windHours: 2100,
+                solarHours: 1700,
+                windUnitCost: 4400,
+                solarUnitCost: 2850,
+                landRent: 350,
+                simultaneityFactor: 0.73,
+                curtailmentRate: 0.06
+            },
+            'hebei': {
+                name: '河北（张家口坝上）',
+                windHours: 2380,
+                solarHours: 1520,
+                windUnitCost: 4100,
+                solarUnitCost: 3050,
+                landRent: 500,
+                simultaneityFactor: 0.69,
+                curtailmentRate: 0.09
+            },
+            'jilin': {
+                name: '吉林（白城）',
+                windHours: 2550,
+                solarHours: 1480,
+                windUnitCost: 4050,
+                solarUnitCost: 3100,
+                landRent: 280,
+                simultaneityFactor: 0.67,
+                curtailmentRate: 0.08
+            },
+            'offshore': {
+                name: '沿海海上风电（江苏/广东）',
+                windHours: 3200,
+                solarHours: 1300,
+                windUnitCost: 8500,
+                solarUnitCost: 3200,
+                landRent: 800,
+                simultaneityFactor: 0.65,
+                curtailmentRate: 0.04
+            },
+            'custom': {
+                name: '自定义地区',
+                windHours: 2300,
+                solarHours: 1600,
+                windUnitCost: 4200,
+                solarUnitCost: 3000,
+                landRent: 400,
+                simultaneityFactor: 0.72,
+                curtailmentRate: 0.08
+            }
+        };
+
+        // ==================== 规模预设 ====================
+        const scalePresetsData = {
+            'small': { wind: 50, solar: 30, electrolyzer: 40, scaleFactor: 1.18, label: '小型示范' },
+            'medium': { wind: 200, solar: 100, electrolyzer: 150, scaleFactor: 1.0, label: '中型项目' },
+            'large': { wind: 500, solar: 300, electrolyzer: 400, scaleFactor: 0.88, label: '大型项目' },
+            'ultra': { wind: 1000, solar: 500, electrolyzer: 700, scaleFactor: 0.78, label: '超大型' },
+        };
+
+        // ==================== 全局状态 ====================
+        let currentScalePreset = 'medium';
+        let chartInstances = {};
+        let allResults = {}; // 存储当前计算结果
+
+        // ==================== 初始化 ====================
+        function init() {
+            // 默认选中内蒙古
+            document.getElementById('regionSelect').value = 'neimenggu';
+            onRegionChange();
+            // 默认中型规模
+            setScalePreset('medium', document.querySelector('#panelScale .tag.active') || document.querySelector(
+                '#panelScale .tag'));
+            // 更新所有
+            recalculateAll();
+        }
+
+        // ==================== 面板折叠 ====================
+        function togglePanel(panelId) {
+            const panel = document.getElementById(panelId);
+            panel.classList.toggle('collapsed');
+        }
+
+        // ==================== 滑块值更新 ====================
+        function updateRangeVal(sliderId, displayId) {
+            const slider = document.getElementById(sliderId);
+            const display = document.getElementById(displayId);
+            const val = parseFloat(slider.value);
+            if (sliderId.includes('Rate') || sliderId === 'debtRatio' || sliderId === 'civilRatio') {
+                display.textContent = (val * 100).toFixed(0) + '%';
+            } else if (sliderId === 'scaleFactor') {
+                display.textContent = val.toFixed(2);
+            } else {
+                display.textContent = val.toFixed(2);
+            }
+            debounceRecalculate();
+        }
+
+        // ==================== 地区切换 ====================
+        function onRegionChange() {
+            const regionKey = document.getElementById('regionSelect').value;
+            const preset = regionPresets[regionKey];
+            if (!preset) return;
+            document.getElementById('windHours').value = preset.windHours;
+            document.getElementById('solarHours').value = preset.solarHours;
+            document.getElementById('windUnitCost').value = preset.windUnitCost;
+            document.getElementById('solarUnitCost').value = preset.solarUnitCost;
+            document.getElementById('landRent').value = preset.landRent;
+            document.getElementById('simultaneityFactor').value = preset.simultaneityFactor;
+            document.getElementById('curtailmentRate').value = preset.curtailmentRate;
+            updateRangeVal('simultaneityFactor', 'simulVal');
+            updateRangeVal('curtailmentRate', 'curtailVal');
+            if (regionKey === 'offshore') {
+                document.getElementById('windUnitCost').value = 8500;
+                document.getElementById('solarCapacity').value = Math.max(30, parseInt(document.getElementById(
+                    'solarCapacity').value));
+            }
+            updateWindSolarRatioDisplay();
+            debounceRecalculate();
+        }
+
+        // ==================== 规模预设 ====================
+        function setScalePreset(presetKey, el) {
+            document.querySelectorAll('#panelScale .tag').forEach(t => t.classList.remove('active'));
+            if (el) el.classList.add('active');
+            currentScalePreset = presetKey;
+            if (presetKey === 'custom') {
+                document.getElementById('scaleFactor').value = 1.0;
+                updateRangeVal('scaleFactor', 'scaleVal');
+                updateWindSolarRatioDisplay();
+                debounceRecalculate();
+                return;
+            }
+            const preset = scalePresetsData[presetKey];
+            if (!preset) return;
+            document.getElementById('windCapacity').value = preset.wind;
+            document.getElementById('solarCapacity').value = preset.solar;
+            document.getElementById('electrolyzerCapacity').value = preset.electrolyzer;
+            document.getElementById('scaleFactor').value = preset.scaleFactor;
+            updateRangeVal('scaleFactor', 'scaleVal');
+            updateWindSolarRatioDisplay();
+            debounceRecalculate();
+        }
+
+        function updateWindSolarRatioDisplay() {
+            const w = parseFloat(document.getElementById('windCapacity').value) || 0;
+            const s = parseFloat(document.getElementById('solarCapacity').value) || 0;
+            if (s > 0) {
+                document.getElementById('windSolarRatio').textContent = (w / s).toFixed(2) + ' : 1';
+            } else {
+                document.getElementById('windSolarRatio').textContent = 'N/A';
+            }
+        }
+
+        // ==================== 防抖重算 ====================
+        let recalcTimeout;
+        function debounceRecalculate() {
+            clearTimeout(recalcTimeout);
+            recalcTimeout = setTimeout(() => {
+                recalculateAll();
+            }, 300);
+        }
+
+        // 监听所有输入变化
+        document.addEventListener('DOMContentLoaded', () => {
+            init();
+            const allInputs = document.querySelectorAll('input, select');
+            allInputs.forEach(el => {
+                el.addEventListener('input', function() {
+                    if (this.type === 'range') {
+                        const displayId = this.id.replace('Rate', 'Val').replace('Ratio', 'Val')
+                            .replace('Factor', 'Val');
+                        if (document.getElementById(displayId)) {
+                            updateRangeVal(this.id, displayId);
+                        }
+                    }
+                    if (this.id === 'windCapacity' || this.id === 'solarCapacity') {
+                        updateWindSolarRatioDisplay();
+                    }
+                    debounceRecalculate();
+                });
+                el.addEventListener('change', function() {
+                    if (this.id === 'windCapacity' || this.id === 'solarCapacity') {
+                        updateWindSolarRatioDisplay();
+                    }
+                    debounceRecalculate();
+                });
+            });
+        });
+
+        // ==================== 核心计算 ====================
+        function gatherInputs() {
+            const get = (id, parseFn = parseFloat) => parseFn(document.getElementById(id).value) || 0;
+            return {
+                windHours: get('windHours'),
+                solarHours: get('solarHours'),
+                simultaneityFactor: get('simultaneityFactor'),
+                curtailmentRate: get('curtailmentRate'),
+                windCapacity: get('windCapacity'),
+                solarCapacity: get('solarCapacity'),
+                electrolyzerCapacity: get('electrolyzerCapacity'),
+                windUnitCost: get('windUnitCost'),
+                solarUnitCost: get('solarUnitCost'),
+                elyUnitCost: get('elyUnitCost'),
+                elyEnergyConsumption: get('elyEnergyConsumption'),
+                storageUnitCost: get('storageUnitCost'),
+                storageDays: get('storageDays'),
+                civilRatio: get('civilRatio'),
+                windOmRate: get('windOmRate') / 100,
+                solarOmRate: get('solarOmRate') / 100,
+                elyOmRate: get('elyOmRate') / 100,
+                landArea: get('landArea'),
+                landRent: get('landRent'),
+                waterPrice: get('waterPrice'),
+                waterConsumption: get('waterConsumption'),
+                staffCount: get('staffCount'),
+                staffSalary: get('staffSalary') * 10000,
+                interestRate: get('interestRate') / 100,
+                projectLife: get('projectLife'),
+                elyLife: get('elyLife'),
+                debtRatio: get('debtRatio'),
+                carbonBenefit: get('carbonBenefit'),
+                subsidy: get('subsidy'),
+                taxRate: get('taxRate') / 100,
+                scaleFactor: get('scaleFactor'),
+                regionKey: document.getElementById('regionSelect').value,
+            };
+        }
+
+        function calculateLCOH(inputs) {
+            // 发电量计算
+            const windAnnualGen = inputs.windCapacity * 1000 * inputs.windHours; // kWh
+            const solarAnnualGen = inputs.solarCapacity * 1000 * inputs.solarHours; // kWh
+            const totalGen = windAnnualGen + solarAnnualGen;
+            const effectiveGen = totalGen * (1 - inputs.curtailmentRate);
+
+            // 年制氢量 (kg)
+            const annualH2Raw = effectiveGen / inputs.elyEnergyConsumption;
+            const elyMaxAnnualH2 = inputs.electrolyzerCapacity * 1000 * 8760 / inputs.elyEnergyConsumption;
+            const annualH2 = Math.min(annualH2Raw, elyMaxAnnualH2 * 0.95);
+            const annualH2Tons = annualH2 / 1000;
+
+            // 电解槽利用小时
+            const elyUtilHours = (annualH2 * inputs.elyEnergyConsumption) / (inputs.electrolyzerCapacity * 1000);
+
+            // 规模效应调整后的单位投资
+            const sf = inputs.scaleFactor;
+            const windUnitCostAdj = inputs.windUnitCost * sf;
+            const solarUnitCostAdj = inputs.solarUnitCost * sf;
+            const elyUnitCostAdj = inputs.elyUnitCost * sf;
+            const storageUnitCostAdj = inputs.storageUnitCost * sf;
+
+            // CAPEX计算
+            const windCAPEX = inputs.windCapacity * 1000 * windUnitCostAdj;
+            const solarCAPEX = inputs.solarCapacity * 1000 * solarUnitCostAdj;
+            const elyCAPEX = inputs.electrolyzerCapacity * 1000 * elyUnitCostAdj;
+            const dailyH2 = annualH2 / 365;
+            const storageCAPEX = dailyH2 * inputs.storageDays * storageUnitCostAdj;
+            const waterTreatmentCAPEX = dailyH2 * inputs.waterConsumption / 1000 * 5000;
+            const directCAPEX = windCAPEX + solarCAPEX + elyCAPEX + storageCAPEX + waterTreatmentCAPEX;
+            const civilCAPEX = directCAPEX * inputs.civilRatio;
+            const totalCAPEX = directCAPEX + civilCAPEX;
+
+            // CRF
+            const r = inputs.interestRate;
+            const n = inputs.projectLife;
+            const crf = (r > 0) ? (r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1) : (1 / n);
+
+            // 年化资本成本
+            const annualCapitalCost = totalCAPEX * crf;
+
+            // 年运维成本
+            const annualWindOM = windCAPEX * inputs.windOmRate;
+            const annualSolarOM = solarCAPEX * inputs.solarOmRate;
+            const annualElyOM = elyCAPEX * inputs.elyOmRate;
+            const annualOM = annualWindOM + annualSolarOM + annualElyOM;
+
+            // 电解槽更换成本
+            const elyReplacements = Math.max(0, Math.ceil(inputs.projectLife / inputs.elyLife) - 1);
+            const annualElyReplacement = (elyReplacements > 0) ? (elyCAPEX * 0.8 * elyReplacements) / inputs
+            .projectLife : 0;
+
+            // 土地成本
+            const annualLandCost = inputs.landArea * inputs.landRent;
+
+            // 水成本
+            const annualWaterCost = annualH2 * inputs.waterConsumption * inputs.waterPrice / 1000;
+
+            // 人工成本
+            const annualLaborCost = inputs.staffCount * inputs.staffSalary;
+
+            // 其他成本（保险、管理等）
+            const annualOtherCost = totalCAPEX * 0.005;
+
+            // 总年化成本（税前）
+            const annualCostPreTax = annualCapitalCost + annualOM + annualElyReplacement + annualLandCost +
+                annualWaterCost + annualLaborCost + annualOtherCost;
+
+            // 碳收益与补贴
+            const annualCarbonBenefit = annualH2 * inputs.carbonBenefit;
+            const annualSubsidy = annualH2 * inputs.subsidy;
+
+            // 税后调整
+            const annualCostAfterPolicy = annualCostPreTax - annualCarbonBenefit - annualSubsidy;
+            const annualCostWithTax = annualCostAfterPolicy * (1 + inputs.taxRate);
+
+            // LCOH
+            const lcoh = (annualH2 > 0) ? annualCostWithTax / annualH2 : 0;
+
+            // 风光综合LCOE
+            const windAnnualizedCost = windCAPEX * crf + annualWindOM;
+            const solarAnnualizedCost = solarCAPEX * crf + annualSolarOM;
+            const totalREAnnualized = windAnnualizedCost + solarAnnualizedCost;
+            const combinedLCOE = (totalGen > 0) ? totalREAnnualized / totalGen : 0;
+
+            // 成本构成明细（用于饼图，基于税前且不含碳收益补贴）
+            const costBreakdown = {
+                '风电系统': windCAPEX * crf + annualWindOM,
+                '光伏系统': solarCAPEX * crf + annualSolarOM,
+                '电解槽系统': elyCAPEX * crf + annualElyOM + annualElyReplacement,
+                '储氢及水处理': storageCAPEX * crf + waterTreatmentCAPEX * crf,
+                '土建电气': civilCAPEX * crf,
+                '土地成本': annualLandCost,
+                '水成本': annualWaterCost,
+                '人工成本': annualLaborCost,
+                '其他(保险管理等)': annualOtherCost,
+            };
+            const totalBreakdown = Object.values(costBreakdown).reduce((a, b) => a + b, 0);
+            const costPercentages = {};
+            for (const [key, val] of Object.entries(costBreakdown)) {
+                costPercentages[key] = totalBreakdown > 0 ? (val / totalBreakdown * 100) : 0;
+            }
+
+            return {
+                inputs,
+                windAnnualGen,
+                solarAnnualGen,
+                totalGen,
+                effectiveGen,
+                annualH2,
+                annualH2Tons,
+                elyUtilHours,
+                windCAPEX,
+                solarCAPEX,
+                elyCAPEX,
+                storageCAPEX,
+                waterTreatmentCAPEX,
+                civilCAPEX,
+                totalCAPEX,
+                crf,
+                annualCapitalCost,
+                annualOM,
+                annualElyReplacement,
+                annualLandCost,
+                annualWaterCost,
+                annualLaborCost,
+                annualOtherCost,
+                annualCostPreTax,
+                annualCarbonBenefit,
+                annualSubsidy,
+                annualCostWithTax,
+                lcoh,
+                combinedLCOE,
+                costBreakdown,
+                costPercentages,
+                totalBreakdown,
+                windAnnualizedCost,
+                solarAnnualizedCost,
+                totalREAnnualized,
+            };
+        }
+
+        // ==================== 更新UI ====================
+        function recalculateAll() {
+            const inputs = gatherInputs();
+            const results = calculateLCOH(inputs);
+            allResults = results;
+            updateKPIs(results);
+            updateAllCharts(results);
+            updateWindSolarRatioDisplay();
+        }
+
+        function updateKPIs(r) {
+            document.getElementById('kpiLCOH').textContent = r.lcoh.toFixed(2);
+            document.getElementById('kpiH2Annual').textContent = r.annualH2Tons.toFixed(0);
+            document.getElementById('kpiCAPEX').textContent = (r.totalCAPEX / 1e8).toFixed(2);
+            document.getElementById('kpiLCOE').textContent = r.combinedLCOE.toFixed(4);
+            document.getElementById('kpiUtilHrs').textContent = r.elyUtilHours.toFixed(0);
+            document.getElementById('kpiAnnualCost').textContent = (r.annualCostWithTax / 1e8).toFixed(3);
+        }
+
+        // ==================== 图表更新 ====================
+        function destroyChart(key) {
+            if (chartInstances[key]) {
+                chartInstances[key].destroy();
+                chartInstances[key] = null;
+            }
+        }
+
+        function updateAllCharts(r) {
+            updatePieChart(r);
+            updateRegionChart(r);
+            updateSensitivityChart(r);
+            updateScaleChart(r);
+            updateCurveChart(r);
+        }
+
+        // 饼图 - 成本构成
+        function updatePieChart(r) {
+            destroyChart('pie');
+            const ctx = document.getElementById('chartPie').getContext('2d');
+            const labels = Object.keys(r.costBreakdown);
+            const data = Object.values(r.costBreakdown);
+            const colors = [
+                '#4fc3f7', '#ffb74d', '#ef5350', '#ab47bc', '#90a4ae',
+                '#8d6e63', '#42a5f5', '#ff7043', '#bdbdbd'
+            ];
+            const total = data.reduce((a, b) => a + b, 0);
+            chartInstances['pie'] = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: data,
+                        backgroundColor: colors.slice(0, labels.length),
+                        borderColor: '#fff',
+                        borderWidth: 2.5,
+                        hoverBorderWidth: 3,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'right',
+                            labels: { padding: 14, usePointStyle: true, pointStyleWidth: 10, font: { size: 11 } }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(ctx) {
+                                    const val = ctx.raw;
+                                    const pct = total > 0 ? (val / total * 100).toFixed(1) : 0;
+                                    return `${ctx.label}: ${(val/1e8).toFixed(3)}亿元 (${pct}%)`;
+                                }
+                            }
+                        }
+                    },
+                }
+            });
+        }
+
+        // 地区对比堆叠柱状图
+        function updateRegionChart(currentR) {
+            destroyChart('region');
+            const ctx = document.getElementById('chartRegion').getContext('2d');
+            const regionKeys = ['neimenggu', 'xinjiang', 'qinghai', 'gansu', 'ningxia', 'hebei', 'jilin', 'offshore'];
+            const regionNames = regionKeys.map(k => regionPresets[k].name.replace(/（.*/, ''));
+            const baseInputs = gatherInputs();
+            const datasets = [];
+            const costKeys = ['风电系统', '光伏系统', '电解槽系统', '储氢及水处理', '土建电气', '土地成本', '水成本', '人工成本',
+            '其他(保险管理等)'];
+            const costColors = ['#4fc3f7', '#ffb74d', '#ef5350', '#ab47bc', '#90a4ae', '#8d6e63', '#42a5f5', '#ff7043',
+            '#bdbdbd'];
+
+            // 为每个地区计算
+            const regionResults = [];
+            regionKeys.forEach(rk => {
+                const preset = regionPresets[rk];
+                const testInputs = { ...baseInputs };
+                testInputs.windHours = preset.windHours;
+                testInputs.solarHours = preset.solarHours;
+                testInputs.windUnitCost = preset.windUnitCost;
+                testInputs.solarUnitCost = preset.solarUnitCost;
+                testInputs.landRent = preset.landRent;
+                testInputs.simultaneityFactor = preset.simultaneityFactor;
+                testInputs.curtailmentRate = preset.curtailmentRate;
+                testInputs.regionKey = rk;
+                const rr = calculateLCOH(testInputs);
+                regionResults.push({ key: rk, name: regionNames[regionKeys.indexOf(rk)], result: rr });
+            });
+
+            // 构建堆叠数据
+            costKeys.forEach((ck, ci) => {
+                datasets.push({
+                    label: ck,
+                    data: regionResults.map(rr => rr.result.costBreakdown[ck] / 1e8),
+                    backgroundColor: costColors[ci],
+                    borderWidth: 0.5,
+                    borderColor: '#fff',
+                });
+            });
+
+            chartInstances['region'] = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: regionResults.map(rr => rr.name),
+                    datasets: datasets,
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { padding: 8, usePointStyle: true, pointStyleWidth: 8, font: { size: 10 } }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(ctx) {
+                                    return `${ctx.dataset.label}: ${ctx.raw.toFixed(3)}亿元`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { stacked: true, ticks: { font: { size: 10 }, maxRotation: 40 } },
+                        y: { stacked: true, title: { display: true, text: '年化成本（亿元）', font: { size: 11 } },
+                            ticks: { font: { size: 10 } } }
+                    },
+                }
+            });
+
+            // 存储地区结果用于后续
+            allResults._regionResults = regionResults;
+        }
+
+        // 敏感性分析龙卷风图
+        function updateSensitivityChart(r) {
+            destroyChart('sensitivity');
+            const ctx = document.getElementById('chartSensitivity').getContext('2d');
+            const baseInputs = gatherInputs();
+            const baseLCOH = r.lcoh;
+
+            const sensitivityParams = [
+                { name: '电解槽单位投资(元/kW)', id: 'elyUnitCost', baseVal: baseInputs.elyUnitCost, isPercent: false },
+                { name: '电解槽能耗(kWh/kg)', id: 'elyEnergyConsumption', baseVal: baseInputs.elyEnergyConsumption,
+                    isPercent: false },
+                { name: '风电单位投资(元/kW)', id: 'windUnitCost', baseVal: baseInputs.windUnitCost, isPercent: false },
+                { name: '光伏单位投资(元/kW)', id: 'solarUnitCost', baseVal: baseInputs.solarUnitCost, isPercent: false },
+                { name: '融资利率(%)', id: 'interestRate', baseVal: baseInputs.interestRate * 100, isPercent: false },
+                { name: '风电利用小时(h)', id: 'windHours', baseVal: baseInputs.windHours, isPercent: false },
+                { name: '光伏利用小时(h)', id: 'solarHours', baseVal: baseInputs.solarHours, isPercent: false },
+                { name: '运维费率(综合)', id: 'elyOmRate', baseVal: baseInputs.elyOmRate * 100, isPercent: false },
+                { name: '弃电率', id: 'curtailmentRate', baseVal: baseInputs.curtailmentRate * 100, isPercent: true },
+            ];
+
+            const sensResults = [];
+            sensitivityParams.forEach(param => {
+                const testInputsUp = { ...baseInputs };
+                const testInputsDown = { ...baseInputs };
+                let delta = param.baseVal * 0.20;
+                if (param.isPercent) {
+                    delta = Math.min(delta, 0.05);
+                }
+                const upVal = param.baseVal + delta;
+                const downVal = Math.max(0.001, param.baseVal - delta);
+
+                if (param.id === 'interestRate') {
+                    testInputsUp.interestRate = upVal / 100;
+                    testInputsDown.interestRate = downVal / 100;
+                } else if (param.id === 'curtailmentRate') {
+                    testInputsUp.curtailmentRate = Math.min(0.35, upVal);
+                    testInputsDown.curtailmentRate = Math.max(0, downVal);
+                } else if (param.id === 'elyOmRate') {
+                    testInputsUp.elyOmRate = upVal / 100;
+                    testInputsDown.elyOmRate = downVal / 100;
+                } else {
+                    testInputsUp[param.id] = upVal;
+                    testInputsDown[param.id] = downVal;
+                }
+
+                const rUp = calculateLCOH(testInputsUp);
+                const rDown = calculateLCOH(testInputsDown);
+                const lcohUp = rUp.lcoh;
+                const lcohDown = rDown.lcoh;
+
+                sensResults.push({
+                    name: param.name,
+                    lcohUp: lcohUp,
+                    lcohDown: lcohDown,
+                    impactUp: lcohUp - baseLCOH,
+                    impactDown: baseLCOH - lcohDown,
+                    absImpact: Math.max(Math.abs(lcohUp - baseLCOH), Math.abs(baseLCOH - lcohDown)),
+                });
+            });
+
+            sensResults.sort((a, b) => b.absImpact - a.absImpact);
+
+            const labels = sensResults.map(s => s.name);
+            const dataUp = sensResults.map(s => s.impactUp);
+            const dataDown = sensResults.map(s => -s.impactDown);
+
+            chartInstances['sensitivity'] = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: '参数+20% LCOH增加', data: dataUp, backgroundColor: '#ef5350',
+                            borderColor: '#c62828', borderWidth: 1 },
+                        { label: '参数-20% LCOH减少', data: dataDown, backgroundColor: '#66bb6a',
+                            borderColor: '#2e7d32', borderWidth: 1 },
+                    ],
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'top', labels: { font: { size: 11 }, padding: 10 } },
+                        tooltip: {
+                            callbacks: {
+                                label: function(ctx) {
+                                    return `${ctx.dataset.label}: ${Math.abs(ctx.raw).toFixed(3)} 元/kg`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: { display: true, text: 'LCOH变化量（元/kg H₂）', font: { size: 11 } },
+                            ticks: { font: { size: 10 } }
+                        },
+                        y: { ticks: { font: { size: 10 } } }
+                    },
+                }
+            });
+
+            allResults._sensResults = sensResults;
+            allResults._baseLCOH = baseLCOH;
+        }
+
+        // 规模对比图
+        function updateScaleChart(currentR) {
+            destroyChart('scale');
+            const ctx = document.getElementById('chartScale').getContext('2d');
+            const baseInputs = gatherInputs();
+            const scaleKeys = ['small', 'medium', 'large', 'ultra'];
+            const scaleLabels = scaleKeys.map(k => scalePresetsData[k].label);
+            const scaleLCOHs = [];
+            const scaleCAPEXs = [];
+
+            scaleKeys.forEach(sk => {
+                const preset = scalePresetsData[sk];
+                const testInputs = { ...baseInputs };
+                testInputs.windCapacity = preset.wind;
+                testInputs.solarCapacity = preset.solar;
+                testInputs.electrolyzerCapacity = preset.electrolyzer;
+                testInputs.scaleFactor = preset.scaleFactor;
+                const rr = calculateLCOH(testInputs);
+                scaleLCOHs.push(rr.lcoh);
+                scaleCAPEXs.push(rr.totalCAPEX / 1e8);
+            });
+
+            chartInstances['scale'] = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: scaleLabels,
+                    datasets: [
+                        { label: 'LCOH (元/kg H₂)', data: scaleLCOHs, backgroundColor: '#3182ce',
+                            borderColor: '#1a4971', borderWidth: 1.5, yAxisID: 'y',
+                            borderRadius: 6, order: 1 },
+                        { label: '总投资 (亿元)', data: scaleCAPEXs, backgroundColor: '#ffb74d',
+                            borderColor: '#e6a035', borderWidth: 1.5, yAxisID: 'y1',
+                            borderRadius: 6, order: 2 },
+                    ],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'top', labels: { font: { size: 11 }, padding: 10 } },
+                    },
+                    scales: {
+                        y: {
+                            type: 'linear',
+                            position: 'left',
+                            title: { display: true, text: 'LCOH (元/kg H₂)', font: { size: 11 } },
+                            ticks: { font: { size: 10 } },
+                            beginAtZero: false,
+                        },
+                        y1: {
+                            type: 'linear',
+                            position: 'right',
+                            title: { display: true, text: '总投资 (亿元)', font: { size: 11 } },
+                            ticks: { font: { size: 10 } },
+                            grid: { drawOnChartArea: false },
+                        },
+                        x: { ticks: { font: { size: 11 } } }
+                    },
+                }
+            });
+        }
+
+        // 制氢电价与能耗影响曲线
+        function updateCurveChart(currentR) {
+            destroyChart('curve');
+            const ctx = document.getElementById('chartCurve').getContext('2d');
+            const baseInputs = gatherInputs();
+
+            // 模拟不同制氢电价（风光LCOE变化）对LCOH的影响
+            const electricityPrices = [];
+            const lcohValues53 = [];
+            const lcohValues48 = [];
+            const lcohValues58 = [];
+
+            for (let ep = 0.08; ep <= 0.45; ep += 0.02) {
+                electricityPrices.push(ep.toFixed(2));
+                // 对于每个电价，调整风光单位投资来模拟（简化：直接用等效电价计算电力成本）
+                const testInputs53 = { ...baseInputs };
+                const simulatedLCOH53 = simulateLCOHWithElectricityPrice(testInputs53, ep, 53);
+                lcohValues53.push(simulatedLCOH53);
+                const simulatedLCOH48 = simulateLCOHWithElectricityPrice(testInputs53, ep, 48);
+                lcohValues48.push(simulatedLCOH48);
+                const simulatedLCOH58 = simulateLCOHWithElectricityPrice(testInputs53, ep, 58);
+                lcohValues58.push(simulatedLCOH58);
+            }
+
+            chartInstances['curve'] = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: electricityPrices,
+                    datasets: [
+                        { label: '电解能耗53 kWh/kg', data: lcohValues53, borderColor: '#3182ce',
+                            backgroundColor: 'rgba(49,130,206,0.08)', fill: true, tension: 0.3, borderWidth: 2.5,
+                            pointRadius: 0, pointHoverRadius: 5 },
+                        { label: '电解能耗48 kWh/kg (高效)', data: lcohValues48, borderColor: '#38a169',
+                            backgroundColor: 'rgba(56,161,105,0.06)', fill: true, tension: 0.3, borderWidth: 2,
+                            borderDash: [6, 3], pointRadius: 0, pointHoverRadius: 5 },
+                        { label: '电解能耗58 kWh/kg (常规)', data: lcohValues58, borderColor: '#e53e3e',
+                            backgroundColor: 'rgba(229,62,62,0.04)', fill: true, tension: 0.3, borderWidth: 2,
+                            borderDash: [3, 3], pointRadius: 0, pointHoverRadius: 5 },
+                    ],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'top', labels: { font: { size: 11 }, padding: 12,
+                                usePointStyle: true } },
+                        tooltip: {
+                            callbacks: {
+                                label: function(ctx) {
+                                    return `${ctx.dataset.label}: LCOH = ${ctx.raw.toFixed(2)} 元/kg`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { title: { display: true, text: '等效制氢电价（元/kWh）', font: { size: 11 } },
+                            ticks: { font: { size: 9 }, maxTicksLimit: 14 } },
+                        y: { title: { display: true, text: 'LCOH（元/kg H₂）', font: { size: 11 } },
+                            ticks: { font: { size: 10 } }, beginAtZero: false }
+                    },
+                }
+            });
+        }
+
+        function simulateLCOHWithElectricityPrice(baseInputs, electricityPrice, energyConsumption) {
+            // 简化：保持非电力成本不变，电力成本=电价×能耗×年制氢量
+            const testInputs = { ...baseInputs };
+            testInputs.elyEnergyConsumption = energyConsumption;
+            const rr = calculateLCOH(testInputs);
+            const nonElectricityAnnualCost = rr.annualCostWithTax - (rr.totalREAnnualized);
+            const annualH2 = rr.annualH2;
+            const electricityAnnualCost = electricityPrice * rr.effectiveGen;
+            const totalAnnualCost = nonElectricityAnnualCost + electricityAnnualCost;
+            return annualH2 > 0 ? totalAnnualCost / annualH2 : 0;
+        }
+
+        // ==================== 敏感性分析全量运行 ====================
+        function runSensitivityFull() {
+            recalculateAll();
+            const sensResults = allResults._sensResults;
+            const baseLCOH = allResults._baseLCOH;
+            if (!sensResults || sensResults.length === 0) {
+                alert('请先完成基础计算后再运行敏感性分析。');
+                return;
+            }
+            let reportText = '===== 敏感性分析报告 =====\n\n';
+            reportText += `基准LCOH: ${baseLCOH.toFixed(3)} 元/kg H₂\n\n`;
+            reportText += '关键参数±20%对LCOH的影响排名：\n';
+            reportText += '──────────────────────────────\n';
+            sensResults.forEach((s, i) => {
+                reportText +=
+                    `${i+1}. ${s.name}\n    +20%: LCOH=${s.lcohUp.toFixed(3)} (Δ+${s.impactUp.toFixed(3)})\n    -20%: LCOH=${s.lcohDown.toFixed(3)} (Δ-${Math.abs(s.impactDown).toFixed(3)})\n`;
+            });
+            reportText += '\n──────────────────────────────\n';
+            reportText += '影响程度排序（由大到小）：\n';
+            sensResults.forEach((s, i) => {
+                reportText += `${i+1}. ${s.name}: 最大影响幅度 ±${s.absImpact.toFixed(3)} 元/kg\n`;
+            });
+            alert(reportText);
+            console.log(reportText);
+        }
+
+        // ==================== 导出报告摘要 ====================
+        function exportReport() {
+            const r = allResults;
+            if (!r || !r.lcoh) {
+                alert('请先完成计算后再导出报告。');
+                return;
+            }
+            const inputs = r.inputs;
+            const regionName = regionPresets[inputs.regionKey]?.name || '自定义';
+            let report = '===== 风光耦合电解水制氢 LCOH测算报告 =====\n\n';
+            report += `测算时间: ${new Date().toLocaleString()}\n`;
+            report += `地区: ${regionName}\n`;
+            report += `──────────────────────────────\n`;
+            report += `【装机规模】\n`;
+            report += `  风电装机: ${inputs.windCapacity} MW\n`;
+            report += `  光伏装机: ${inputs.solarCapacity} MW\n`;
+            report += `  电解槽装机: ${inputs.electrolyzerCapacity} MW\n`;
+            report += `  风光容量比: ${(inputs.windCapacity/inputs.solarCapacity).toFixed(2)}:1\n`;
+            report += `\n【资源数据】\n`;
+            report += `  风电利用小时: ${inputs.windHours} h\n`;
+            report += `  光伏利用小时: ${inputs.solarHours} h\n`;
+            report += `  弃电率: ${(inputs.curtailmentRate*100).toFixed(1)}%\n`;
+            report += `\n【发电与制氢】\n`;
+            report += `  年总发电量: ${(r.totalGen/1e8).toFixed(2)} 亿kWh\n`;
+            report += `  年有效发电量: ${(r.effectiveGen/1e8).toFixed(2)} 亿kWh\n`;
+            report += `  年制氢量: ${r.annualH2Tons.toFixed(0)} 吨\n`;
+            report += `  电解槽年利用小时: ${r.elyUtilHours.toFixed(0)} h\n`;
+            report += `  风光综合LCOE: ${r.combinedLCOE.toFixed(4)} 元/kWh\n`;
+            report += `\n【投资与成本】\n`;
+            report += `  总投资(CAPEX): ${(r.totalCAPEX/1e8).toFixed(2)} 亿元\n`;
+            report += `  年化资本成本: ${(r.annualCapitalCost/1e8).toFixed(3)} 亿元\n`;
+            report += `  年运维成本: ${(r.annualOM/1e8).toFixed(3)} 亿元\n`;
+            report += `  年土地成本: ${(r.annualLandCost/1e4).toFixed(1)} 万元\n`;
+            report += `  年水成本: ${(r.annualWaterCost/1e4).toFixed(1)} 万元\n`;
+            report += `  年人工成本: ${(r.annualLaborCost/1e4).toFixed(1)} 万元\n`;
+            report += `\n【核心结果】\n`;
+            report += `  ★ 平准化制氢成本(LCOH): ${r.lcoh.toFixed(3)} 元/kg H₂\n`;
+            report += `  年化总成本(税后): ${(r.annualCostWithTax/1e8).toFixed(3)} 亿元\n`;
+            report += `\n【成本构成占比】\n`;
+            for (const [key, pct] of Object.entries(r.costPercentages)) {
+                report += `  ${key}: ${pct.toFixed(1)}%\n`;
+            }
+            report += `\n──────────────────────────────\n`;
+            report += `融资利率: ${(inputs.interestRate*100).toFixed(1)}% | 项目寿命: ${inputs.projectLife}年 | CRF: ${r.crf.toFixed(4)}\n`;
+            report += `碳收益: ${inputs.carbonBenefit}元/kg | 补贴: ${inputs.subsidy}元/kg | 税率: ${(inputs.taxRate*100).toFixed(0)}%\n`;
+
+            // 复制到剪贴板
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(report).then(() => {
+                    alert('报告摘要已复制到剪贴板！\n\n' + report.substring(0, 200) + '...');
+                }).catch(() => {
+                    alert(report);
+                });
+            } else {
+                alert(report);
+            }
+            console.log(report);
+        }
+
+        // ==================== 重置默认 ====================
+        function resetAllDefaults() {
+            document.getElementById('regionSelect').value = 'neimenggu';
+            onRegionChange();
+            setScalePreset('medium', document.querySelector('#panelScale .tag:nth-child(2)'));
+            document.getElementById('elyUnitCost').value = 2200;
+            document.getElementById('elyEnergyConsumption').value = 53;
+            document.getElementById('storageUnitCost').value = 700;
+            document.getElementById('storageDays').value = 1.5;
+            document.getElementById('civilRatio').value = 0.10;
+            document.getElementById('windOmRate').value = 1.8;
+            document.getElementById('solarOmRate').value = 1.2;
+            document.getElementById('elyOmRate').value = 3.5;
+            document.getElementById('landArea').value = 3500;
+            document.getElementById('waterPrice').value = 4.5;
+            document.getElementById('waterConsumption').value = 10;
+            document.getElementById('staffCount').value = 60;
+            document.getElementById('staffSalary').value = 15;
+            document.getElementById('interestRate').value = 5.5;
+            document.getElementById('projectLife').value = 22;
+            document.getElementById('elyLife').value = 15;
+            document.getElementById('debtRatio').value = 0.70;
+            document.getElementById('carbonBenefit').value = 1.0;
+            document.getElementById('subsidy').value = 0.5;
+            document.getElementById('taxRate').value = 6;
+            document.getElementById('scaleFactor').value = 1.0;
+            updateRangeVal('civilRatio', 'civilVal');
+            updateRangeVal('debtRatio', 'debtVal');
+            updateRangeVal('scaleFactor', 'scaleVal');
+            updateRangeVal('simultaneityFactor', 'simulVal');
+            updateRangeVal('curtailmentRate', 'curtailVal');
+            updateWindSolarRatioDisplay();
+            recalculateAll();
+        }
+
+        // ==================== 页面加载 ====================
+        window.addEventListener('DOMContentLoaded', () => {
+            init();
+        });
+
+        // 窗口大小变化时重新渲染图表
+        let resizeTimeout;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimeout);
+            resizeTimeout = setTimeout(() => {
+                if (allResults && allResults.lcoh) {
+                    updateAllCharts(allResults);
+                }
+            }, 400);
+        });
+
+        console.log('✅ 风光耦合电解水制氢 LCOH测算模型已就绪');
+        console.log('📋 功能清单：');
+        console.log('  - 8个预设地区风光资源数据（含海上风电）');
+        console.log('  - 4个规模预设（小型/中型/大型/超大型）');
+        console.log('  - 成本构成饼图');
+        console.log('  - 地区对比堆叠柱状图');
+        console.log('  - 敏感性分析龙卷风图（9个关键参数±20%）');
+        console.log('  - 不同规模项目LCOH对比');
+        console.log('  - 制氢电价与能耗影响曲线');
+        console.log('  - 实时参数调整与KPI更新');
+        console.log('  - 报告导出功能');
+        console.log('💡 所有参数均可通过左侧面板调整，结果实时更新。');
+    </script>
+</body>
+</html>
